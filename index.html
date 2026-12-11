@@ -32,6 +32,19 @@ h1{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1
 .hr div{border:1px solid var(--line);border-radius:12px;padding:6px 2px}
 .hr small{display:block;color:var(--mute)}
 .hr strong{font-size:1.15rem}
+.sum{border-radius:18px;padding:18px 20px;margin-bottom:14px;background:var(--okbg);font-size:1.25rem;font-weight:600;line-height:1.35}
+.sum.warn{background:var(--warnbg)}.sum.bad{background:var(--badbg)}
+.sum small{display:block;margin-top:6px;font-size:.95rem;font-weight:400;color:var(--mute)}
+.tips{margin:10px 0 0;font-size:.95rem}
+.news{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-top:14px}
+.news h2{margin:0 0 8px;font-size:1.3rem;font-weight:600}
+.news ul{list-style:none;margin:0;padding:0}
+.news li{padding:0;border-top:1px solid var(--line)}
+.news li:first-child{border-top:0}
+.news a{display:block;padding:11px 0;color:inherit;text-decoration:none;font-weight:600}
+.news a::after{content:" ›";color:var(--mute);font-weight:400}
+.news a:hover,.news a:focus-visible{text-decoration:underline}
+.news small{color:var(--mute)}
 .links{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}
 .links a{padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
 .links a:focus-visible,.links a:hover{outline:3px solid var(--warn);outline-offset:2px}
@@ -44,10 +57,13 @@ h1{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1
 <main>
 <h1>Morgeninfo</h1>
 <p class="sub" id="upd">Henter data …</p>
+<div id="sum"></div>
 <div id="rows"></div>
+<section class="news"><h2>Siste fra NRK</h2><ul id="news"><li><small>Henter nyheter …</small></li></ul></section>
 <div class="links">
   <a href="https://www.vegvesen.no/trafikk/" target="_blank" rel="noopener">Trafikkmeldinger fra Vegvesenet</a>
   <a href="https://www.yr.no/nb" target="_blank" rel="noopener">Yr</a>
+  <a href="https://www.nrk.no/" target="_blank" rel="noopener">NRK</a>
 </div>
 <p class="note">Føret er et anslag fra temperatur og nedbør de siste 6 og neste 6 timene, ikke målinger fra veien. Trykk på et bynavn for å åpne Yr. Sjekk trafikkmeldingene for ulykker og stengte veier.</p>
 </main>
@@ -102,30 +118,89 @@ function row(c,d){
       }
     }
   });
+  var frost=false,minApp=99,rainMax=0,rainSum=0;
+  for(var j=0;j<h.time.length;j++){
+    if(h.time[j].slice(0,10)!==day)continue;
+    var hh=parseInt(h.time[j].slice(11,13),10);
+    if(hh>=6&&hh<=9){if(h.temperature_2m[j]<=0)frost=true;if(h.apparent_temperature[j]<minApp)minApp=h.apparent_temperature[j];}
+    if(hh>=6&&hh<=18){if(h.precipitation_probability[j]>rainMax)rainMax=h.precipitation_probability[j];rainSum+=h.precipitation[j];}
+  }
+  var rain=rainMax>=50||rainSum>=0.5;
+  var wear=minApp<=-5?"Veldig kaldt. Varm jakke, lue og votter.":minApp<=0?"Kaldt. Vinterjakke og lue.":minApp<=8?"Kjølig. Ta med jakke.":"Mildt vær.";
+  var tips=(frost?"Frost om morgenen. Sett av tid til å skrape bilruta. ":"")+wear+(rain?" Ta med paraply eller regnjakke.":"");
+  RES.push({n:c.n,lvl:a.lvl,frost:frost,rain:rain,when:label.indexOf("morgen tidlig")>-1?"i morgen tidlig":"i dag morges"});
   return '<section class="row">'+
    '<div class="place"><h2><a href="https://www.yr.no/nb/s%C3%B8k?q='+encodeURIComponent(c.n)+'" target="_blank" rel="noopener">'+c.n+'</a></h2><div class="temp">'+fmt(cur.temperature_2m)+'°</div>'+
    '<p>'+(CODES[cur.weather_code]||"Ukjent")+'. Vind '+fmt(cur.wind_speed_10m)+' m/s.</p></div>'+
    '<div class="road '+(a.lvl==="ok"?"":a.lvl)+'"><b><span class="dot"></span>'+a.title+'</b><span>'+a.why+'</span></div>'+
-   '<div class="hours"><h3>'+label+'</h3><div class="hr">'+cells+'</div></div></section>';
+   '<div class="hours"><h3>'+label+'</h3><div class="hr">'+cells+'</div><p class="tips">'+tips+'</p></div></section>';
 }
 
+var RES=[];
+function list(a){return a.length>1?a.slice(0,-1).join(", ")+" og "+a[a.length-1]:a[0];}
+function summary(){
+  var bad=[],warn=[],fr=[],rn=[],ok=0;
+  RES.forEach(function(r){
+    if(r.lvl==="bad")bad.push(r.n);else if(r.lvl==="warn")warn.push(r.n);else ok++;
+    if(r.frost)fr.push(r.n);
+    if(r.rain)rn.push(r.n);
+  });
+  var t=[],cls="";
+  if(bad.length){t.push("Glatt, høy risiko i "+list(bad)+".");cls="bad";}
+  if(warn.length){t.push("Vær forsiktig i "+list(warn)+".");if(!cls)cls="warn";}
+  if(!bad.length&&!warn.length)t.push("Bra føre i alle byene.");
+  else if(ok>0)t.push("Ellers bra føre.");
+  var extra=[];
+  if(fr.length===RES.length)extra.push("Frost i alle byene "+RES[0].when+". Sett av tid til å skrape bilruta.");
+  else if(fr.length)extra.push("Frost i "+list(fr)+" "+RES[0].when+". Sett av tid til å skrape bilruta.");
+  if(rn.length===RES.length)extra.push("Regn eller byger i alle byene.");
+  else if(rn.length)extra.push("Regn eller byger i "+list(rn)+".");
+  var el=document.getElementById("sum");
+  el.innerHTML='<div class="sum '+cls+'">'+t.join(" ")+(extra.length?'<small>'+extra.join(" ")+'</small>':'')+'</div>';
+}
 function load(){
+  RES=[];
   Promise.all(CITIES.map(function(c){
     var u="https://api.open-meteo.com/v1/forecast?latitude="+c.lat+"&longitude="+c.lon+
       "&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m"+
-      "&hourly=temperature_2m,precipitation,snowfall&past_hours=6&forecast_days=2"+
+      "&hourly=temperature_2m,precipitation,snowfall,apparent_temperature,precipitation_probability&past_hours=6&forecast_days=2"+
       "&wind_speed_unit=ms&timezone=Europe%2FOslo";
     return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();});
   })).then(function(all){
     document.getElementById("rows").innerHTML=all.map(function(d,i){return row(CITIES[i],d);}).join("");
+    summary();
     var t=new Date();
     document.getElementById("upd").textContent="Oppdatert kl. "+t.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"})+". Oppdateres automatisk hvert 10. minutt.";
   }).catch(function(){
     document.getElementById("upd").innerHTML='<span class="err">Kunne ikke hente været. Sjekk nettforbindelsen og last siden på nytt.</span>';
   });
 }
+function showNews(items){
+  var ul=document.getElementById("news");
+  ul.innerHTML=items.slice(0,6).map(function(i){
+    var a=document.createElement("a");a.href=i.link;a.target="_blank";a.rel="noopener";a.textContent=i.title;
+    var li=document.createElement("li");li.appendChild(a);return li.outerHTML;
+  }).join("");
+}
+function newsFail(){
+  document.getElementById("news").innerHTML='<li><small>Kunne ikke hente nyheter akkurat nå. <a href="https://www.nrk.no/" target="_blank" rel="noopener">Gå til NRK</a></small></li>';
+}
+function loadNews(){
+  var rss="https://www.nrk.no/toppsaker.rss";
+  fetch(rss).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(function(x){
+    var d=new DOMParser().parseFromString(x,"text/xml");
+    var out=[].map.call(d.querySelectorAll("item"),function(it){return {title:it.querySelector("title").textContent,link:it.querySelector("link").textContent};});
+    if(!out.length)throw new Error();showNews(out);
+  }).catch(function(){
+    fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)).then(function(r){return r.json();}).then(function(j){
+      if(!j.items||!j.items.length)throw new Error();showNews(j.items);
+    }).catch(newsFail);
+  });
+}
 load();
+loadNews();
 setInterval(load,600000);
+setInterval(loadNews,600000);
 </script>
 </body>
 </html>
