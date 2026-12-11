@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morgeninfo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+:root{--bg:#e9f1f1;--panel:#fff;--ink:#12303f;--mute:#4f6b78;--line:#cfdede;--ok:#3f7d6b;--warn:#d99a2b;--bad:#d8553f;--okbg:#dcefe8;--warnbg:#fbeccd;--badbg:#fadbd4}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1d26;--panel:#16303d;--ink:#eaf3f4;--mute:#9bb8c2;--line:#27495a;--ok:#6fc4a8;--warn:#f0b94f;--bad:#ff8a75;--okbg:#1b4136;--warnbg:#4a3a14;--badbg:#512620}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1}
+.sub{color:var(--mute);margin:8px 0 26px}
+.row{display:grid;grid-template-columns:200px 1fr 1.1fr;gap:0;background:var(--panel);border-radius:18px;margin-bottom:14px;overflow:hidden;border:1px solid var(--line)}
+.place{padding:18px 20px}
+.place h2{margin:0 0 6px;font-size:1.3rem;font-weight:600}
+.temp{font-size:3.2rem;font-weight:800;line-height:1;letter-spacing:-.03em}
+.place p{margin:6px 0 0;color:var(--mute);font-size:.95rem}
+.road{padding:18px 20px;background:var(--okbg);display:flex;flex-direction:column;justify-content:center}
+.road.warn{background:var(--warnbg)}.road.bad{background:var(--badbg)}
+.road b{font-size:1.2rem;display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--ok);flex:none}
+.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+.road span{margin-top:4px;font-size:.95rem}
+.hours{padding:18px 20px}
+.hours h3{margin:0 0 8px;font-size:.95rem;font-weight:600;color:var(--mute)}
+.hr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.hr div{border:1px solid var(--line);border-radius:12px;padding:6px 2px}
+.hr small{display:block;color:var(--mute)}
+.hr strong{font-size:1.15rem}
+.links{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}
+.links a{padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+.links a:focus-visible,.links a:hover{outline:3px solid var(--warn);outline-offset:2px}
+.note{color:var(--mute);font-size:.9rem;margin-top:16px;max-width:70ch}
+.err{color:var(--bad)}
+@media (max-width:760px){.row{grid-template-columns:1fr}h1{font-size:2.1rem}}
+</style>
+</head>
+<body>
+<main>
+<h1>Morgeninfo</h1>
+<p class="sub" id="upd">Henter data …</p>
+<div id="rows"></div>
+<div class="links">
+  <a href="https://www.vegvesen.no/trafikk/" target="_blank" rel="noopener">Trafikkmeldinger fra Vegvesenet</a>
+  <a href="https://www.yr.no/nb" target="_blank" rel="noopener">Yr</a>
+</div>
+<p class="note">Føret er et anslag fra temperatur og nedbør de siste 6 og neste 6 timene, ikke målinger fra veien. Sjekk trafikkmeldingene for ulykker og stengte veier.</p>
+</main>
+
+<script>
+var CITIES=[
+ {n:"Grimstad",lat:58.3405,lon:8.5934},
+ {n:"Lillesand",lat:58.2517,lon:8.3808},
+ {n:"Arendal",lat:58.4615,lon:8.7725},
+ {n:"Kristiansand",lat:58.1467,lon:7.9956}
+];
+var CODES={0:"Klarvær",1:"Stort sett klart",2:"Delvis skyet",3:"Overskyet",45:"Tåke",48:"Rimtåke",51:"Lett yr",53:"Yr",55:"Tett yr",56:"Underkjølt yr",57:"Underkjølt yr",61:"Lett regn",63:"Regn",65:"Kraftig regn",66:"Underkjølt regn",67:"Underkjølt regn",71:"Lett snø",73:"Snø",75:"Kraftig snø",77:"Snøkorn",80:"Regnbyger",81:"Regnbyger",82:"Kraftige regnbyger",85:"Snøbyger",86:"Kraftige snøbyger",95:"Torden",96:"Torden og hagl",99:"Torden og hagl"};
+
+function fmt(n){return (Math.round(n*10)/10).toString().replace(".",",");}
+
+function assess(h,from,to,gust){
+  var minT=99,wet=false,snow=false,wetCold=false;
+  for(var i=from;i<to;i++){
+    var p=h.precipitation[i],t=h.temperature_2m[i];
+    if(t<minT)minT=t;
+    if(p>=0.1){wet=true;if(t<=1.5)wetCold=true;}
+    if(h.snowfall[i]>0)snow=true;
+  }
+  var lvl="ok",title="Bra føre",why="Ingen tegn til is eller snø.";
+  if(snow){lvl="warn";title="Snø på veien";why="Snøfall nylig eller ventet. Regn med vinterføre.";}
+  if(minT<=0&&!wet){lvl="warn";title="Fare for rim og is";why="Frost uten nedbør. Broer og skyggefulle partier kan være isete.";}
+  if(wetCold){lvl="bad";title="Glatt, høy risiko";why="Nedbør rundt frysepunktet. Kjør forsiktig.";}
+  else if(!snow&&wet&&minT<=3&&minT>0){lvl="warn";title="Våt vei, kan bli glatt";why="Nær frysepunktet. Se opp for isete flekker.";}
+  else if(!snow&&wet&&lvl==="ok"){title="Våt vei";why="Regn, men over frysepunktet.";}
+  if(gust>=20){if(lvl==="ok")lvl="warn";why+=" Kraftige vindkast ("+Math.round(gust)+" m/s).";}
+  return {lvl:lvl,title:title,why:why};
+}
+
+function row(c,d){
+  var cur=d.current,h=d.hourly;
+  var key=cur.time.slice(0,13),idx=0;
+  for(var i=0;i<h.time.length;i++){if(h.time[i].slice(0,13)===key){idx=i;break;}}
+  var a=assess(h,Math.max(0,idx-6),Math.min(h.time.length,idx+7),cur.wind_gusts_10m);
+  var nowH=parseInt(cur.time.slice(11,13),10);
+  var day=cur.time.slice(0,10),label="Været i dag morges";
+  if(nowH>=10){
+    var t=new Date(day+"T12:00:00");t.setDate(t.getDate()+1);
+    day=t.getFullYear()+"-"+("0"+(t.getMonth()+1)).slice(-2)+"-"+("0"+t.getDate()).slice(-2);
+    label="Været i morgen tidlig";
+  }
+  var cells="";
+  [6,7,8,9].forEach(function(hr){
+    var k=day+"T"+("0"+hr).slice(-2);
+    for(var i=0;i<h.time.length;i++){
+      if(h.time[i].slice(0,13)===k){
+        cells+='<div><small>kl. '+hr+'</small><strong>'+Math.round(h.temperature_2m[i])+'°</strong><small>'+fmt(h.precipitation[i])+' mm</small></div>';
+      }
+    }
+  });
+  return '<section class="row">'+
+   '<div class="place"><h2>'+c.n+'</h2><div class="temp">'+fmt(cur.temperature_2m)+'°</div>'+
+   '<p>'+(CODES[cur.weather_code]||"Ukjent")+'. Vind '+fmt(cur.wind_speed_10m)+' m/s.</p></div>'+
+   '<div class="road '+(a.lvl==="ok"?"":a.lvl)+'"><b><span class="dot"></span>'+a.title+'</b><span>'+a.why+'</span></div>'+
+   '<div class="hours"><h3>'+label+'</h3><div class="hr">'+cells+'</div></div></section>';
+}
+
+function load(){
+  Promise.all(CITIES.map(function(c){
+    var u="https://api.open-meteo.com/v1/forecast?latitude="+c.lat+"&longitude="+c.lon+
+      "&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m"+
+      "&hourly=temperature_2m,precipitation,snowfall&past_hours=6&forecast_days=2"+
+      "&wind_speed_unit=ms&timezone=Europe%2FOslo";
+    return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();});
+  })).then(function(all){
+    document.getElementById("rows").innerHTML=all.map(function(d,i){return row(CITIES[i],d);}).join("");
+    var t=new Date();
+    document.getElementById("upd").textContent="Oppdatert kl. "+t.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"})+". Oppdateres automatisk hvert 10. minutt.";
+  }).catch(function(){
+    document.getElementById("upd").innerHTML='<span class="err">Kunne ikke hente været. Sjekk nettforbindelsen og last siden på nytt.</span>';
+  });
+}
+load();
+setInterval(load,600000);
+</script>
+</body>
+</html>
