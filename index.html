@@ -193,48 +193,54 @@ function load(){
     document.getElementById("upd").innerHTML='<span class="err">Kunne ikke hente været. Sjekk nettforbindelsen og last siden på nytt.</span>';
   });
 }
+function fmtTime(v){
+  if(!v)return "";
+  var d=new Date(v);
+  if(isNaN(d))return "";
+  var now=new Date(),hm=d.toLocaleTimeString("nb-NO",{hour:"2-digit",minute:"2-digit"});
+  if(d.toDateString()===now.toDateString())return "kl. "+hm;
+  return d.toLocaleDateString("nb-NO",{day:"numeric",month:"short"})+" kl. "+hm;
+}
 function showNews(items){
   var ul=document.getElementById("news");
-  ul.innerHTML=items.slice(0,6).map(function(i){
-    var a=document.createElement("a");a.href=i.link;a.target="_blank";a.rel="noopener";a.textContent=i.title;
-    var li=document.createElement("li");li.appendChild(a);return li.outerHTML;
-  }).join("");
+  ul.innerHTML="";
+  items.slice(0,6).forEach(function(i){
+    var li=document.createElement("li"),a=document.createElement("a");
+    a.href=i.link;a.target="_blank";a.rel="noopener";a.textContent=i.title;
+    li.appendChild(a);
+    var t=fmtTime(i.date);
+    if(t){var sm=document.createElement("small");sm.textContent="Publisert "+t;sm.style.display="block";sm.style.margin="-6px 0 8px";li.appendChild(sm);}
+    ul.appendChild(li);
+  });
 }
 function newsFail(){
   document.getElementById("news").innerHTML='<li><small>Kunne ikke hente nyheter akkurat nå. <a href="https://www.nrk.no/" target="_blank" rel="noopener">Gå til NRK</a></small></li>';
 }
+function parseRss(x){
+  var d=new DOMParser().parseFromString(x,"text/xml");
+  var out=[].map.call(d.querySelectorAll("item"),function(it){
+    var pd=it.querySelector("pubDate");
+    return {title:it.querySelector("title").textContent,link:it.querySelector("link").textContent,date:pd?pd.textContent:""};
+  });
+  if(!out.length)throw new Error("tom");
+  return out;
+}
 function loadNews(){
   var rss="https://www.nrk.no/toppsaker.rss";
-  fetch(rss).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(function(x){
-    var d=new DOMParser().parseFromString(x,"text/xml");
-    var out=[].map.call(d.querySelectorAll("item"),function(it){return {title:it.querySelector("title").textContent,link:it.querySelector("link").textContent};});
-    if(!out.length)throw new Error();showNews(out);
-  }).catch(function(){
-    fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss)).then(function(r){return r.json();}).then(function(j){
-      if(!j.items||!j.items.length)throw new Error();showNews(j.items);
-    }).catch(newsFail);
-  });
+  var bucket=Math.floor(Date.now()/300000);
+  var sources=[
+    function(){return fetch(rss,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(parseRss);},
+    function(){return fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(rss+"?t="+bucket),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(parseRss);},
+    function(){return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss+"?t="+bucket)).then(function(r){return r.json();}).then(function(j){
+      if(!j.items||!j.items.length)throw new Error();
+      return j.items.map(function(i){return {title:i.title,link:i.link,date:i.pubDate?i.pubDate.replace(" ","T")+"Z":""};});
+    });}
+  ];
+  (function next(k){
+    if(k>=sources.length){newsFail();return;}
+    sources[k]().then(showNews).catch(function(){next(k+1);});
+  })(0);
 }
-(function(){
-  var box=document.getElementById("install"),txt=document.getElementById("installtxt"),btn=document.getElementById("installbtn"),ev=null;
-  if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)return;
-  var ua=navigator.userAgent;
-  box.hidden=false;
-  if(/iPhone|iPad|iPod/.test(ua)){txt.textContent="Trykk på Del-ikonet i Safari og velg «Legg til på Hjem-skjerm».";}
-  else{txt.textContent="Trykk på menyen med tre prikker i nettleseren og velg «Installer app» eller «Legg til på startskjermen».";}
-  window.addEventListener("beforeinstallprompt",function(e){
-    e.preventDefault();ev=e;
-    txt.textContent="Få siden som en app på telefonen, med eget ikon.";
-    btn.hidden=false;
-  });
-  btn.addEventListener("click",function(){
-    if(!ev)return;
-    ev.prompt();
-    ev.userChoice.then(function(){ev=null;btn.hidden=true;});
-  });
-  window.addEventListener("appinstalled",function(){box.hidden=true;});
-})();
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
 load();
 loadNews();
 setInterval(load,600000);
