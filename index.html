@@ -16,6 +16,8 @@ h1{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1
 .row{display:grid;grid-template-columns:200px 1fr 1.1fr;gap:0;background:var(--panel);border-radius:18px;margin-bottom:14px;overflow:hidden;border:1px solid var(--line)}
 .place{padding:18px 20px}
 .place h2{margin:0 0 6px;font-size:1.3rem;font-weight:600}
+.place h2 a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.place h2 a:hover,.place h2 a:focus-visible{text-decoration-color:var(--ink)}
 .temp{font-size:3.2rem;font-weight:800;line-height:1;letter-spacing:-.03em}
 .place p{margin:6px 0 0;color:var(--mute);font-size:.95rem}
 .road{padding:18px 20px;background:var(--okbg);display:flex;flex-direction:column;justify-content:center}
@@ -47,7 +49,7 @@ h1{font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1
   <a href="https://www.vegvesen.no/trafikk/" target="_blank" rel="noopener">Trafikkmeldinger fra Vegvesenet</a>
   <a href="https://www.yr.no/nb" target="_blank" rel="noopener">Yr</a>
 </div>
-<p class="note">Føret er et anslag fra temperatur og nedbør de siste 6 og neste 6 timene, ikke målinger fra veien. Sjekk trafikkmeldingene for ulykker og stengte veier.</p>
+<p class="note">Føret er et anslag fra temperatur og nedbør de siste 6 og neste 6 timene, ikke målinger fra veien. Trykk på et bynavn for å åpne Yr. Sjekk trafikkmeldingene for ulykker og stengte veier.</p>
 </main>
 
 <script>
@@ -101,7 +103,7 @@ function row(c,d){
     }
   });
   return '<section class="row">'+
-   '<div class="place"><h2>'+c.n+'</h2><div class="temp">'+fmt(cur.temperature_2m)+'°</div>'+
+   '<div class="place"><h2><a href="https://www.yr.no/nb/s%C3%B8k?q='+encodeURIComponent(c.n)+'" target="_blank" rel="noopener">'+c.n+'</a></h2><div class="temp">'+fmt(cur.temperature_2m)+'°</div>'+
    '<p>'+(CODES[cur.weather_code]||"Ukjent")+'. Vind '+fmt(cur.wind_speed_10m)+' m/s.</p></div>'+
    '<div class="road '+(a.lvl==="ok"?"":a.lvl)+'"><b><span class="dot"></span>'+a.title+'</b><span>'+a.why+'</span></div>'+
    '<div class="hours"><h3>'+label+'</h3><div class="hr">'+cells+'</div></div></section>';
