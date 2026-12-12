@@ -225,21 +225,34 @@ function parseRss(x){
   if(!out.length)throw new Error("tom");
   return out;
 }
+function newest(items){
+  var m=0;
+  items.forEach(function(i){var t=Date.parse(i.date);if(t>m)m=t;});
+  return m;
+}
 function loadNews(){
   var rss="https://www.nrk.no/toppsaker.rss";
-  var bucket=Math.floor(Date.now()/300000);
+  var now=Date.now();
+  var rssT=rss+"?t="+now;
+  function viaText(u){
+    return function(){return fetch(u,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(parseRss);};
+  }
   var sources=[
-    function(){return fetch(rss,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(parseRss);},
-    function(){return fetch("https://api.allorigins.win/raw?url="+encodeURIComponent(rss+"?t="+bucket),{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error();return r.text();}).then(parseRss);},
-    function(){return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss+"?t="+bucket)).then(function(r){return r.json();}).then(function(j){
+    viaText(rss),
+    viaText("https://api.allorigins.win/raw?url="+encodeURIComponent(rssT)),
+    viaText("https://api.codetabs.com/v1/proxy?quest="+encodeURIComponent(rssT)),
+    function(){return fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rssT),{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
       if(!j.items||!j.items.length)throw new Error();
       return j.items.map(function(i){return {title:i.title,link:i.link,date:i.pubDate?i.pubDate.replace(" ","T")+"Z":""};});
     });}
   ];
-  (function next(k){
-    if(k>=sources.length){newsFail();return;}
-    sources[k]().then(showNews).catch(function(){next(k+1);});
-  })(0);
+  Promise.all(sources.map(function(f){return f().catch(function(){return null;});})).then(function(all){
+    var ok=all.filter(function(x){return x&&x.length;});
+    if(!ok.length){newsFail();return;}
+    ok.sort(function(a,b){return newest(b)-newest(a);});
+    var best=ok[0].slice().sort(function(a,b){return (Date.parse(b.date)||0)-(Date.parse(a.date)||0);});
+    showNews(best);
+  });
 }
 load();
 loadNews();
