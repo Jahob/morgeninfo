@@ -308,6 +308,26 @@ function loadNews(){
     showNews(items.slice().sort(function(a,b){return (Date.parse(b.date)||0)-(Date.parse(a.date)||0);}));
   }).catch(loadNewsProxy);
 }
+(function(){
+  var box=document.getElementById("install"),txt=document.getElementById("installtxt"),btn=document.getElementById("installbtn"),ev=null;
+  if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone)return;
+  var ua=navigator.userAgent;
+  box.hidden=false;
+  if(/iPhone|iPad|iPod/.test(ua)){txt.textContent="Trykk på Del-ikonet i Safari og velg «Legg til på Hjem-skjerm».";}
+  else{txt.textContent="Trykk på menyen med tre prikker i nettleseren og velg «Installer app» eller «Legg til på startskjermen».";}
+  window.addEventListener("beforeinstallprompt",function(e){
+    e.preventDefault();ev=e;
+    txt.textContent="Få siden som en app på telefonen, med eget ikon.";
+    btn.hidden=false;
+  });
+  btn.addEventListener("click",function(){
+    if(!ev)return;
+    ev.prompt();
+    ev.userChoice.then(function(){ev=null;btn.hidden=true;});
+  });
+  window.addEventListener("appinstalled",function(){box.hidden=true;});
+})();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
 load();
 loadAlerts();
 loadNews();
